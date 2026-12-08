@@ -76,7 +76,7 @@ body.fs #rollsec .hint{display:none}
 <div class="lbl">Progression (drag a slot to swap)</div>
 <div class="grid" id="slots"></div>
 <div id="rollsec">
-<div class="lbl"><span>Piano roll</span><span><button id="fsplay" class="fsonly">▶ Play</button> <button id="od">▼ Oct</button> <button id="ou">▲ Oct</button> <button id="zo">−</button> <button id="zi">+</button> <button id="fsb" aria-label="Full screen piano roll">⛶ Full</button></span></div>
+<div class="lbl"><span>Piano roll</span><span><button id="fsplay" class="fsonly">▶ Play</button> <button id="vzo" aria-label="Vertical zoom out">↕ −</button> <button id="vzi" aria-label="Vertical zoom in">↕ +</button> <button id="od">▼ Oct</button> <button id="ou">▲ Oct</button> <button id="zo">−</button> <button id="zi">+</button> <button id="fsb" aria-label="Full screen piano roll">⛶ Full</button></span></div>
 <div id="rollwrap"><div id="rollin"><canvas id="roll"></canvas><div class="crow" id="crow"></div></div></div>
 <div class="row nudge"><select id="snap" aria-label="Snap"><option value="bar">Snap: Bar</option><option value="beat" selected>Snap: Beat</option><option value="e">Snap: 1/8</option><option value="s">Snap: 1/16</option><option value="off">Snap: Off (free)</option></select><select id="nstep" aria-label="Nudge step"><option value="grid">Nudge: Grid</option><option value="32">Nudge: 1/32</option><option value="64">Nudge: 1/64</option><option value="10">Nudge: 10 ticks</option><option value="1">Nudge: 1 tick</option></select></div>
 <div class="row nudge" style="margin-top:0"><button id="nl" aria-label="Nudge earlier">◀</button><button id="nr" aria-label="Nudge later">▶</button><button id="nu" aria-label="Nudge up">▲</button><button id="nd" aria-label="Nudge down">▼</button></div>
@@ -112,7 +112,7 @@ const SC={min:[0,2,3,5,7,8,10],maj:[0,2,4,5,7,9,11]};
 const RN={min:["i","ii°","III","iv","v","VI","VII"],maj:["I","ii","iii","IV","V","vi","vii°"]};
 const PROG={min:[[0,5,2,6],[0,3,6,2],[0,6,5,6],[0,2,6,3],[0,5,3,4]],maj:[[0,4,5,3],[0,5,3,4],[5,3,0,4],[0,3,5,4],[0,2,5,3]]};
 const TPL={"":[0,4,7],"m":[0,3,7],"dim":[0,3,6],"7":[0,4,7,10],"maj7":[0,4,7,11],"m7":[0,3,7,10],"m7♭5":[0,3,6,10],"sus2":[0,2,7],"sus4":[0,5,7]};
-const N=28,GW=28,ZV=[0,4,6,9,14,20,32,48];let RH=260/N;
+const GW=28,ZV=[0,4,6,9,14,20,32,48],VZ=[28,22,17,13,10];let vzi=0,N=VZ[0],RH=260/N;const STEP=()=>Math.min(12,N-2),MAXLO=()=>92-N;
 const qn=()=>ts[0]*4/ts[1],L=()=>qn()*480,TOT=()=>bars*L();
 const BU=()=>1920/ts[1],SN=()=>({bar:L(),beat:BU(),e:240,s:120,off:1})[snapM],NS=()=>({grid:snapM==="off"?120:SN(),"32":60,"64":30,"10":10,"1":1})[nstepM],MINL=()=>snapM==="off"?30:SN(),DEFL=()=>snapM==="off"?120:SN();
 let root=3,mode="min",ext="",drag=null,bpm=90,bars=8,notes=[],selN=null,sel=0,hist=[],playing=false,ctx=null,msgT,lo=52,ts=[4,4],inst="piano",ge=null,lastTap={n:null,t:0},snapM="beat",nstepM="grid",lastNP=0,zi=2,ppos,pbar,dest=null,pb=null;
@@ -220,7 +220,7 @@ function nudge(dt,dm,dl){const n=selN;if(!n){msg("Tap a note first");return}cons
 const l=Math.max(10,n.l+dl*ns),t=Math.max(0,Math.min(T-l,n.t+dt*ns)),m=Math.max(0,Math.min(127,n.m+dm));
 if(t===n.t&&m===n.m&&l===n.l)return;if(overlap(t,l,m,n)){msg("Something is already there");return}
 const now=Date.now();if(now-lastNP>700)push();lastNP=now;
-n.t=t;n.m=m;n.l=l;if(m<lo)lo=Math.max(28,lo-12);if(m>=lo+N)lo=Math.min(64,lo+12);sel=Math.floor(t/L());if(dm)ping(m);render()}
+n.t=t;n.m=m;n.l=l;if(m<lo)lo=Math.max(28,lo-STEP());if(m>=lo+N)lo=Math.min(MAXLO(),lo+STEP());sel=Math.floor(t/L());if(dm)ping(m);render()}
 function hold(id,fn){const b=$(id);let to,iv;const st=()=>{clearTimeout(to);clearInterval(iv)};
 b.onpointerdown=e=>{e.preventDefault();fn();to=setTimeout(()=>{iv=setInterval(fn,70)},380)};b.onpointerup=b.onpointerleave=b.onpointercancel=st}
 function info(){const n=selN,el=$("info");if(!n){el.textContent="No note selected · tap a note, then nudge";return}
@@ -269,7 +269,9 @@ const setMode=m=>()=>{mode=m;render()};
 $("mMin").onclick=setMode("min");$("mMaj").onclick=setMode("maj");
 $("bm").onclick=()=>{bpm=Math.max(50,bpm-4);render()};$("bp").onclick=()=>{bpm=Math.min(200,bpm+4);render()};
 $("b4").onclick=()=>{bars=4;sel=Math.min(sel,3);render()};$("b8").onclick=()=>{bars=8;render()};
-$("ou").onclick=()=>{lo=Math.min(lo+12,64);render()};$("od").onclick=()=>{lo=Math.max(lo-12,28);render()};
+$("ou").onclick=()=>{lo=Math.min(lo+STEP(),MAXLO());render()};$("od").onclick=()=>{lo=Math.max(lo-STEP(),28);render()};
+function setVz(k){const o=N;vzi=Math.max(0,Math.min(VZ.length-1,k));N=VZ[vzi];lo=Math.max(28,Math.min(MAXLO(),lo+Math.round((o-N)/2)));render()}
+$("vzi").onclick=()=>setVz(vzi+1);$("vzo").onclick=()=>setVz(vzi-1);
 $("zi").onclick=()=>{zi=Math.min(ZV.length-1,zi+1);render()};$("zo").onclick=()=>{zi=Math.max(0,zi-1);render()};
 $("snap").onchange=e=>{snapM=e.target.value;render()};$("nstep").onchange=e=>{nstepM=e.target.value;render()};
 hold("nl",()=>nudge(-1,0,0));hold("nr",()=>nudge(1,0,0));hold("nu",()=>nudge(0,1,0));hold("nd",()=>nudge(0,-1,0));
