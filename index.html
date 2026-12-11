@@ -413,7 +413,12 @@ let last=0;ev.forEach(e=>{tr.push(...vlq(e[0]-last),e[1],e[2],e[3]);last=e[0]});
 tr.push(...vlq(Math.max(0,tot*u-last)),0xFF,0x2F,0);
 const h=[0x4D,0x54,0x68,0x64,0,0,0,6,0,0,0,1,T>>8,T&255,0x4D,0x54,0x72,0x6B,(tr.length>>24)&255,(tr.length>>16)&255,(tr.length>>8)&255,tr.length&255];
 return new Uint8Array([...h,...tr])}
-function saveFile(n,d){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([d],{type:"audio/midi"}));a.download=n;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);msg("MIDI downloaded")}
+async function saveAs(name,data,type,ext){const blob=new Blob([data],{type});
+if(window.showSaveFilePicker){try{const h=await showSaveFilePicker({suggestedName:name,types:[{description:ext.toUpperCase()+" file",accept:{[type]:["."+ext]}}]});const w=await h.createWritable();await w.write(blob);await w.close();return"picked"}catch(e){if(e&&e.name==="AbortError")return"cancel"}}
+try{const f=new File([blob],name,{type});if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:name});return"shared"}}catch(e){if(e&&e.name==="AbortError")return"cancel"}
+const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);return"download"}
+const bakData=()=>{snapPat();return JSON.stringify({pats,cp,sg:song,sm:songMode,v:1,song:songObj(),drums,mix,sw})};
+async function saveFile(n,d){const r=await saveAs(n,d,"audio/midi","mid");msg(r==="cancel"?"Save cancelled":r==="download"?"MIDI downloaded (see your Downloads folder)":"MIDI saved")}
 async function exportMidi(){if(!any()){msg("Add some chords first");return}
 try{await saveFile("chords-"+names()[root]+(mode==="min"?"m":"")+"-"+bpm+"bpm.mid",midi(ed()))}catch(e){msg("Download wasn’t completed")}}
 const songObj=()=>({root,mode,ext,ts,layers,bpm,bars,notes,snapM,nstepM,zi,dbars,pianoOn,vzi,lo,rollTab,rep,lib,hkOn,hk,own4:mig});
@@ -512,7 +517,7 @@ $("addsmp").onclick=()=>$("smpf").click();
 $("smpf").onchange=async e=>{for(const f of e.target.files){try{const ab=await f.arrayBuffer(),id="s"+Date.now()+Math.random().toString(36).slice(2,6);bufs[id]=await audio().decodeAudioData(ab.slice(0));idbPut(id,ab);drums.push({id,name:f.name.replace(/\.[^.]+$/,"").slice(0,18),steps:Array(32).fill(0),vol:1,mute:0,pitch:0})}catch(err){msg("Couldn’t read "+f.name)}}e.target.value="";saveDrums();drawDrums()};
 $("dfs").onclick=()=>{const on=!document.body.classList.contains("fsd");document.body.classList.toggle("fsd",on);$("dfs").textContent=on?"✕ Close":"⛶ Full";drawDrums()};
 $("dplay").onclick=()=>$("play").onclick();
-$("bak").onclick=()=>{snapPat();const o={pats,cp,sg:song,sm:songMode,v:1,song:songObj(),drums,mix,sw},a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(o)],{type:"application/json"}));a.download="chord-maker-backup.json";a.click();msg("Backup downloaded (drum samples not included)")};
+$("bak").onclick=async()=>{const r=await saveAs("chord-maker-backup.json",bakData(),"application/json","json");msg(r==="cancel"?"Backup cancelled":r==="download"?"Backup downloaded (see your Downloads folder)":"Backup saved (drum samples not included)")};
 $("rst").onclick=()=>$("rstf").click();
 $("rstf").onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const o=JSON.parse(await f.text());if(!o.song)throw 0;window.noSave=1;localStorage.setItem("chordmaker3",JSON.stringify(o.song));localStorage.setItem("chordmaker-drums",JSON.stringify({drums:o.drums||[],mix:o.mix||{},sw:o.sw||0}));if(o.pats)localStorage.setItem("chordmaker-pats",JSON.stringify({pats:o.pats,cp:o.cp,song:o.sg,songMode:o.sm}));location.reload()}catch(err){msg("That isn’t a Chord Maker backup")}};
 let pats=[null,null,null,null],cp=0,song=Array(16).fill(-1),songMode=false,songK=0,slotQ=[],curSlot=-1,stk=120,samples=[];
@@ -530,7 +535,7 @@ $("songb").textContent="Song: "+(songMode?"On":"Off");$("songb").classList.toggl
 function ovMark(i){document.querySelectorAll(".lane .ac.ph").forEach(x=>x.classList.remove("ph"));if(i>=0)document.querySelectorAll('.lane .ac[data-i="'+i+'"]').forEach(c=>c.classList.add("ph"))}
 $("songb").onclick=()=>{songMode=!songMode;savePats();drawOv()};
 $("dupp").onclick=()=>{snapPat();const j=pats.findIndex((p,i)=>i!==cp&&(!p||(!p.notes.length&&!(p.ln||[]).some(a=>a&&a.length)&&!Object.values(p.steps).some(s=>s.some(v=>v)))));if(j<0){msg("No empty pattern left");return}pats[j]=cl(pats[cp]);loadPat(j);savePats();msg("Copied to pattern "+PL[j])};
-$("save").onclick=()=>{save();savePats()};
+$("save").onclick=async()=>{save(true);savePats();const r=await saveAs("chord-maker-project.json",bakData(),"application/json","json");msg(r==="cancel"?"Saved in the app (file save cancelled)":r==="download"?"Saved in the app + project file downloaded":"Saved in the app + project file saved")};
 $("dts").innerHTML=$("ts").innerHTML;$("dts").onchange=e=>{$("ts").value=e.target.value;$("ts").onchange({target:$("ts")})};
 $("drate").onchange=e=>{stk=+e.target.value;try{localStorage.setItem("cm-rate",stk)}catch(x){}drawDrums()};
 try{const r=+localStorage.getItem("cm-rate");if(r){stk=r;$("drate").value=r}}catch(e){}
